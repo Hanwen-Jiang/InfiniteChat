@@ -1,0 +1,8 @@
+.DS_Store
+
+# Local notes and interview materials kept next to the project.
+/Agent-main/
+/*.pdf
+/*.xlsx
+/春招面试可能问题与参考答案.md
+/红包MySQL和Redis一致性优化方案.md

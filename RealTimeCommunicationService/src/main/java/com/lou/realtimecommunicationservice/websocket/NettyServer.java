@@ -40,6 +40,9 @@ public class NettyServer {
     @Value("${netty.port}")
     private int port;
 
+    @Value("${server.port}")
+    private int serverPort;
+
     @Value("${netty.name}")
     private String serverName;
 
@@ -89,7 +92,7 @@ public class NettyServer {
                         pipeline.addLast(new HttpObjectAggregator(8192));
                         pipeline.addLast(new WebSocketTokenAuthenHeader());
                         pipeline.addLast(new WebSocketServerProtocolHandler("/api/v1/netty"));
-                        pipeline.addLast(new MessageInboundHandler(redisTemplate, ackMessageManager));
+                        pipeline.addLast(new MessageInboundHandler(redisTemplate, ackMessageManager, serverPort));
                     }
                 });
         serverBootstrap.bind(port).sync();
