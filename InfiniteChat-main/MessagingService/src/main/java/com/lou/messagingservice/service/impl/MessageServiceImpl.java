@@ -7,7 +7,6 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lou.messagingservice.common.ServiceException;
 import com.lou.messagingservice.constants.ConfigEnum;
 import com.lou.messagingservice.constants.SessionType;
-import com.lou.messagingservice.constants.UserConstants;
 import com.lou.messagingservice.data.sendMsg.AppMessage;
 import com.lou.messagingservice.data.sendMsg.KafkaMsgVO;
 import com.lou.messagingservice.data.sendMsg.SendMsgRequest;
@@ -18,6 +17,7 @@ import com.lou.messagingservice.model.Friend;
 import com.lou.messagingservice.model.Message;
 import com.lou.messagingservice.model.Session;
 import com.lou.messagingservice.model.User;
+import com.lou.messagingservice.route.RealtimeRouteService;
 import com.lou.messagingservice.service.MessageService;
 import com.lou.messagingservice.service.SessionService;
 import com.lou.messagingservice.service.UserService;
@@ -26,9 +26,6 @@ import com.lou.messagingservice.service.KafkaOutboxService;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
 import org.springframework.beans.BeanUtils;
-import org.springframework.cloud.client.ServiceInstance;
-import org.springframework.cloud.client.discovery.DiscoveryClient;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -36,6 +33,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -66,11 +64,9 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
 
     private final SessionService sessionService;
 
-    private final DiscoveryClient discoveryClient;
-
-    private final RedisTemplate<String, String> redisTemplate;
-
     private final KafkaOutboxService kafkaOutboxService;
+
+    private final RealtimeRouteService realtimeRouteService;
 
     private final OkHttpClient httpClient = new OkHttpClient();
 
@@ -78,15 +74,14 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
 
 
     public MessageServiceImpl(UserService userService, FriendMapper friendMapper, UserSessionService userSessionService,
-                              DiscoveryClient discoveryClient, SessionService sessionService,
-                              RedisTemplate<String, String> redisTemplate, KafkaOutboxService kafkaOutboxService) {
+                              SessionService sessionService, KafkaOutboxService kafkaOutboxService,
+                              RealtimeRouteService realtimeRouteService) {
         this.userService = userService;
         this.friendMapper = friendMapper;
         this.userSessionService = userSessionService;
-        this.discoveryClient = discoveryClient;
         this.sessionService = sessionService;
-        this.redisTemplate = redisTemplate;
         this.kafkaOutboxService = kafkaOutboxService;
+        this.realtimeRouteService = realtimeRouteService;
         this.groupMessageExecutor = new ThreadPoolExecutor(
                 CORE_POOL_SIZE,
                 MAX_POOL_SIZE,
@@ -115,9 +110,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
         // 写入本地outbox后异步发送Kafka，失败时由定时任务补偿
         sendKafkaMessage(request, request.getSendUserId(), messageId, createdAt);
 
-        // TODO: 转发给RealtimeCommunicationService
-        // 4.通过redis查询接收者的netty服务器在哪
-        sendRealTimeMessage(request, appMessage, createdAt);
+        // 4.Redis保存真实在线路由；缺失说明当前没有长连接，实时推送跳过，离线消息由存储链路兜底
+        sendRealTimeMessage(request, appMessage);
 
         return buildAppMessage(appMessage);
     }
@@ -139,67 +133,79 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
         );
     }
 
-    private void sendRealTimeMessage(SendMsgRequest sendMsgRequest, AppMessage appMessage, Date createdAt) {
-        String json = JSON.toJSONString(appMessage);
-        String nettyServerIP = redisTemplate.opsForValue().get(UserConstants.USER_SESSION + sendMsgRequest.getReceiveUserId().toString());
-        RequestBody requestBody = RequestBody.create(
-                MediaType.parse(ConfigEnum.MEDIA_TYPE.getValue()),
-                json
-        );
-
-        List<ServiceInstance> instances = discoveryClient.getInstances("RealTimeCommunicationService");
-        if (instances.isEmpty()) {
-            throw new ServiceException("没有可用的RealTimeCommunication服务实例");
-        }
-
+    private void sendRealTimeMessage(SendMsgRequest sendMsgRequest, AppMessage appMessage) {
         if (sendMsgRequest.getSessionType() == SessionType.SINGLE.getValue()) {
-            sendSingleMessage(sendMsgRequest, requestBody, nettyServerIP);
+            sendSingleMessage(sendMsgRequest, appMessage);
         } else {
-            sendGroupMessage(instances, requestBody, nettyServerIP);
+            sendGroupMessage(appMessage);
         }
     }
 
-    private void sendSingleMessage(SendMsgRequest sendMsgRequest, RequestBody requestBody, String nettyServerIP) {
+    private void sendSingleMessage(SendMsgRequest sendMsgRequest, AppMessage appMessage) {
         String receiveUserId = String.valueOf(sendMsgRequest.getReceiveUserId());
-        String nettyUri = "Nacos:" + receiveUserId;
+        Map<String, List<Long>> routeMap = realtimeRouteService.groupUsersByRoute(appMessage.getReceiveUserIds());
+        if (routeMap.isEmpty()) {
+            log.info("接收者已下线或无可用实时通信节点: {}", receiveUserId);
+            return;
+        }
 
-//        CompletableFuture<String> urlFuture = userLogoutListener.cache.get(nettyUri,
-//                key -> redisTemplate.opsForValue().get(nettyUri));
-//        log.info("单聊接收者ID: {}, Netty URI: {}",receiveUserId,nettyUri);
         try {
-            if (nettyServerIP != null) {
-                Request request = new Request.Builder()
-                        .url("http://" + nettyServerIP + ":8083" + ConfigEnum.MSG_URL.getValue())
-                        .post(requestBody)
-                        .build();
-                executeHttpRequest(request);
-            } else {
-                log.info("接收者已下线: {}", receiveUserId);
-            }
+            Map.Entry<String, List<Long>> routeEntry = routeMap.entrySet().iterator().next();
+            Request request = buildRealtimeRequest(routeEntry.getKey(), copyAppMessageForReceivers(appMessage, routeEntry.getValue()));
+            executeHttpRequest(request);
         } catch (Exception e) {
+            routeMap.forEach(this::removeInvalidRoutes);
             log.error("发送单聊消息失败: {}", e.getMessage());
             throw new ServiceException("发送单聊消息失败");
         }
     }
 
-    private void sendGroupMessage(List<ServiceInstance> instances, RequestBody requestBody, String token) {
-        for (ServiceInstance instance : instances) {
+    private void sendGroupMessage(AppMessage appMessage) {
+        Map<String, List<Long>> routeMap = realtimeRouteService.groupUsersByRoute(appMessage.getReceiveUserIds());
+        if (routeMap.isEmpty()) {
+            log.info("群聊消息无在线接收者或无可用实时通信节点，sessionId: {}", appMessage.getSessionId());
+            return;
+        }
+
+        for (Map.Entry<String, List<Long>> routeEntry : routeMap.entrySet()) {
             groupMessageExecutor.submit(() -> {
-                String url = instance.getUri().toString();
-                Request request = new Request.Builder()
-                        .url(url + ConfigEnum.MSG_URL.getValue())
-                        .post(requestBody)
-                        .addHeader("Authorization", token)
-                        .build();
                 try {
+                    Request request = buildRealtimeRequest(
+                            routeEntry.getKey(),
+                            copyAppMessageForReceivers(appMessage, routeEntry.getValue())
+                    );
                     executeHttpRequest(request);
-                    log.info("成功发送群聊消息到 {}", url);
+                    log.info("成功发送群聊消息到 {}, 接收者: {}", routeEntry.getKey(), routeEntry.getValue());
                 } catch (Exception e) {
-                    log.error("发送群聊消息到 {} 失败: {}", url, e.getMessage());
-                    //根据需求，可以在此处添加重试机制活着其他错误处理逻辑
+                    removeInvalidRoutes(routeEntry.getKey(), routeEntry.getValue());
+                    log.error("发送群聊消息到 {} 失败: {}", routeEntry.getKey(), e.getMessage());
                 }
             });
         }
+    }
+
+    private void removeInvalidRoutes(String route, List<Long> receiveUserIds) {
+        for (Long receiveUserId : receiveUserIds) {
+            realtimeRouteService.removeRouteIfMatch(receiveUserId, route);
+        }
+    }
+
+    private Request buildRealtimeRequest(String route, AppMessage appMessage) {
+        RequestBody requestBody = RequestBody.create(
+                MediaType.parse(ConfigEnum.MEDIA_TYPE.getValue()),
+                JSON.toJSONString(appMessage)
+        );
+        return new Request.Builder()
+                .url(route + ConfigEnum.MSG_URL.getValue())
+                .post(requestBody)
+                .build();
+    }
+
+    private AppMessage copyAppMessageForReceivers(AppMessage appMessage, List<Long> receiveUserIds) {
+        AppMessage routedMessage = new AppMessage();
+        BeanUtils.copyProperties(appMessage, routedMessage);
+        routedMessage.setReceiveUserIds(receiveUserIds);
+        return routedMessage;
     }
 
     private void executeHttpRequest(Request request) throws IOException {

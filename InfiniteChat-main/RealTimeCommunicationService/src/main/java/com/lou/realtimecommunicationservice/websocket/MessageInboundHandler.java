@@ -22,15 +22,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.net.InetAddress;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @ChannelHandler.Sharable
 @AllArgsConstructor
 public class MessageInboundHandler extends SimpleChannelInboundHandler<TextWebSocketFrame> {
 
+    private static final long ROUTE_TTL_MINUTES = 15L;
+
     private StringRedisTemplate redisTemplate;
 
     private AckMessageManager ackMessageManager;
+
+    private int serverPort;
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, TextWebSocketFrame msg) throws Exception {
@@ -83,6 +88,7 @@ public class MessageInboundHandler extends SimpleChannelInboundHandler<TextWebSo
 
     private void processHeartBeat(ChannelHandlerContext ctx, MessageDTO msg) {
         log.info("收到心跳包");
+        refreshRouteTtl(ctx);
         MessageDTO messageDTO = new MessageDTO();
         messageDTO.setType(MessageTypeEnum.HEART_BEAT.getCode());
         TextWebSocketFrame frame = new TextWebSocketFrame(JSONUtil.toJsonStr(messageDTO));
@@ -138,7 +144,10 @@ public class MessageInboundHandler extends SimpleChannelInboundHandler<TextWebSo
             }
 
             // 将登录信息放入到redis，用户与 netty 服务器的映射
-            redisTemplate.opsForValue().set(UserConstants.USER_SESSION + userUuid, InetAddress.getLocalHost().getHostAddress());
+            String currentRoute = InetAddress.getLocalHost().getHostAddress() + ":" + serverPort;
+            redisTemplate.opsForValue().set(UserConstants.USER_SESSION + userUuid, currentRoute, ROUTE_TTL_MINUTES, TimeUnit.MINUTES);
+            log.info("写入用户实时路由，userId: {}, route: {}", userUuid, currentRoute);
+
 
             //存储用户的管道信息
             Channel channel = ChannelManager.getChannelByUserId(userUuid);
@@ -153,6 +162,16 @@ public class MessageInboundHandler extends SimpleChannelInboundHandler<TextWebSo
             ChannelManager.addChannelUser(userUuid, ctx.channel());
             System.out.println(userUuid + " " + ChannelManager.getChannelByUserId(userUuid));
             log.info("客户连接成功，用户ID: {}", userUuid + "管道地址: " + ctx.channel().remoteAddress());
+        }
+    }
+
+    private void refreshRouteTtl(ChannelHandlerContext ctx) {
+        String userUuid = ChannelManager.getUserByChannel(ctx.channel());
+        if (userUuid == null) {
+            userUuid = NettyUtils.getAttr(ctx.channel(), NettyUtils.UID);
+        }
+        if (userUuid != null) {
+            redisTemplate.expire(UserConstants.USER_SESSION + userUuid, ROUTE_TTL_MINUTES, TimeUnit.MINUTES);
         }
     }
 
