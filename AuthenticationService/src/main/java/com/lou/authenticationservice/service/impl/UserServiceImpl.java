@@ -160,11 +160,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
         UpdateAvatarResponse response = new UpdateAvatarResponse();
         BeanUtils.copyProperties(user, response);
-        return null;
+        return response;
     }
 
 }
-
 
 
 

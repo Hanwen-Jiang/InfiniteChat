@@ -13,13 +13,13 @@ import org.apache.commons.lang3.ObjectUtils;
 @Getter
 public enum ConfigEnum {
 
-    TOKEN_SECRET_KEY("tokenSecretKey", "lou"),
+    TOKEN_SECRET_KEY("tokenSecretKey", config("jwt.secret-key", "JWT_SECRET_KEY", "")),
 
     WORKED_ID("workedId", "1"),
 
     DATACENTER_ID("DATACENTER_ID", "1"),
 
-    IMAGE_URI("imageUri","http://http://14.103.140.112:9090/infinite-chat/img/avatar"),
+    IMAGE_URI("imageUri", config("chat.image-uri", "CHAT_IMAGE_URI", "http://localhost:9090/infinite-chat/img/avatar")),
 
     MEDIA_TYPE("mediaType","application/json; charset=utf-8"),
 
@@ -58,5 +58,14 @@ public enum ConfigEnum {
 
     public String getValue() {
         return value;
+    }
+
+    private static String config(String propertyName, String envName, String defaultValue) {
+        String propertyValue = System.getProperty(propertyName);
+        if (propertyValue != null && !propertyValue.trim().isEmpty()) {
+            return propertyValue;
+        }
+        String envValue = System.getenv(envName);
+        return envValue == null || envValue.trim().isEmpty() ? defaultValue : envValue;
     }
 }

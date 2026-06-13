@@ -4,18 +4,18 @@ spring:
   cloud:
     nacos:
       discovery:
-        server-addr: 14.103.140.112:18375
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
   redis:
-    database: 0
-    host: 14.103.140.112
-    port: 59000
-    password: e65K4t8w2
+    database: ${REDIS_DATABASE:0}
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
 
 server:
-  port: 8083
+  port: ${REALTIME_SERVICE_PORT:8083}
 netty:
   name: NettyService
-  port: 9000
+  port: ${NETTY_SERVICE_PORT:9000}
 
 ack:
   retry:

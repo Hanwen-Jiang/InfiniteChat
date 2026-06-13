@@ -13,11 +13,13 @@ import com.lou.authenticationservice.utils.RandomNumUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.concurrent.TimeUnit;
 
@@ -42,6 +44,9 @@ public class CommonServiceImpl implements CommonService {
     private OSSUtils ossUtils;
 
     private final JavaMailSender mailSender;
+
+    @Value("${spring.mail.username:}")
+    private String mailUsername;
 
     @Override
     public SMSResponse sendSms(SMSRequest request) {
@@ -69,7 +74,9 @@ public class CommonServiceImpl implements CommonService {
     @Async
     public void sendMail(String to, String subject, String content) {
         SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom("1187602886@qq.com");
+        if (StringUtils.hasText(mailUsername)) {
+            message.setFrom(mailUsername);
+        }
         message.setTo(to);
         message.setSubject(subject);
         message.setText(content);

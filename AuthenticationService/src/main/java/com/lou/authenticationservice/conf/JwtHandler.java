@@ -1,11 +1,13 @@
 package com.lou.authenticationservice.conf;
 
 import com.alibaba.fastjson.JSON;
-import com.aliyun.tea.utils.StringUtils;
 import com.lou.authenticationservice.common.Result;
+import com.lou.authenticationservice.utils.JwtUtil;
+import io.jsonwebtoken.JwtException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import javax.servlet.http.HttpServletRequest;
@@ -18,13 +20,31 @@ public class JwtHandler implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception{
         String authorization = request.getHeader("Authorization");
-        if (StringUtils.isEmpty(authorization)){
+        String token = resolveToken(authorization);
+        if (!StringUtils.hasText(token)){
             refuseResult(response);
             return false;
         }
-        //验证JWT
+        try {
+            JwtUtil.parse(token);
+        } catch (JwtException | IllegalArgumentException e) {
+            log.warn("JWT 验签失败: {}", e.getMessage());
+            refuseResult(response);
+            return false;
+        }
 
         return true;
+    }
+
+    private String resolveToken(String authorization) {
+        if (!StringUtils.hasText(authorization)) {
+            return null;
+        }
+        String trimmed = authorization.trim();
+        if (trimmed.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return trimmed.substring(7).trim();
+        }
+        return trimmed;
     }
 
     public void refuseResult(HttpServletResponse httpServletResponse) throws Exception{

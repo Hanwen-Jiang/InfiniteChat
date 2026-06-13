@@ -50,7 +50,11 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
     private static final int QUEUE_CAPACITY = 100;
 
 
-    private static final String DEFAUL_SESSION_AVATAR = "http://14.103.140.112:9090/infinite-chat/WechatIMG1.jpeg";
+    private static final String DEFAUL_SESSION_AVATAR = config(
+            "chat.default-session-avatar",
+            "CHAT_DEFAULT_SESSION_AVATAR",
+            "http://localhost:9090/infinite-chat/WechatIMG1.jpeg"
+    );
 
     private static final String TIME_ZONE_SHANGHAI = "Asia/Shanghai";
 
@@ -240,6 +244,15 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
                 Integer.parseInt(ConfigEnum.DATACENTER_ID.getValue())
         );
         return snowflake.nextId();
+    }
+
+    private static String config(String propertyName, String envName, String defaultValue) {
+        String propertyValue = System.getProperty(propertyName);
+        if (propertyValue != null && !propertyValue.trim().isEmpty()) {
+            return propertyValue;
+        }
+        String envValue = System.getenv(envName);
+        return envValue == null || envValue.trim().isEmpty() ? defaultValue : envValue;
     }
 
     private void validateSender(Long sendUserId) {

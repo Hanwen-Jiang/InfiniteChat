@@ -68,7 +68,7 @@ public class MomentServiceImpl extends ServiceImpl<MomentMapper, Moment> impleme
         createMomentResponse.setUserId(momentVO.getUserId())
                 .setText(momentVO.getText())
                 .setMediaUrls(momentVO.getMediaUrls())
-                .setMomentId(createMomentResponse.getMomentId());
+                .setMomentId(momentVO.getMomentId());
         return createMomentResponse;
 
 
@@ -339,7 +339,6 @@ public class MomentServiceImpl extends ServiceImpl<MomentMapper, Moment> impleme
         return userMap;
     }
 }
-
 
 
 

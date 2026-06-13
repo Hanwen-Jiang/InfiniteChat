@@ -13,17 +13,17 @@ import org.apache.commons.lang3.ObjectUtils;
 @Getter
 public enum ConfigEnum {
 
-    TOKEN_SECRET_KEY("lou"),
+    TOKEN_SECRET_KEY(config("jwt.secret-key", "JWT_SECRET_KEY", "")),
 
-    PASSWORD_ASLT("lou"),
+    PASSWORD_ASLT(config("chat.password-salt", "CHAT_PASSWORD_SALT", "")),
 
-    WX_STATE("lou"),
+    WX_STATE(config("chat.wx-state", "CHAT_WX_STATE", "")),
 
     WORKED_ID( "1"),
 
     DATACENTER_ID( "1"),
 
-    IMAGE_URI("http://http://14.103.140.112:9090/infinite-chat/"),
+    IMAGE_URI(config("chat.image-uri", "CHAT_IMAGE_URI", "http://localhost:9090/infinite-chat/")),
 
     IMAGE_PATH("/img/avatar"),
 
@@ -31,11 +31,11 @@ public enum ConfigEnum {
 
     MEDIA_TYPE("application/json; charset=utf-8"),
 
-    MINIO_SERVER_URL("http://http://14.103.140.112:9090"),
+    MINIO_SERVER_URL(config("minio.url", "MINIO_URL", "http://localhost:9000")),
 
-    MINIO_ACCESS_KEY("minioadmin"),
+    MINIO_ACCESS_KEY(config("minio.access-key", "MINIO_ACCESS_KEY", "")),
 
-    MINIO_SECRET_KEY("minioadmin"),
+    MINIO_SECRET_KEY(config("minio.secret-key", "MINIO_SECRET_KEY", "")),
 
     MINIO_BUCKET_NAME("infinite-chat"),
 
@@ -54,5 +54,14 @@ public enum ConfigEnum {
 
     public String getValue() {
         return value;
+    }
+
+    private static String config(String propertyName, String envName, String defaultValue) {
+        String propertyValue = System.getProperty(propertyName);
+        if (propertyValue != null && !propertyValue.trim().isEmpty()) {
+            return propertyValue;
+        }
+        String envValue = System.getenv(envName);
+        return envValue == null || envValue.trim().isEmpty() ? defaultValue : envValue;
     }
 }

@@ -1,14 +1,14 @@
 server:
-  port: 8082
+  port: ${AUTH_SERVICE_PORT:8082}
 
 spring:
   application:
     name: AuthenticationService
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://14.103.140.112:49152/InfiniteChat?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC
-    username: root
-    password: gK3T9n%q2M@j7Z4
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/InfiniteChat?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:}
     hikari:
       # 设置最大连接池大小
       maximum-pool-size: 30
@@ -31,19 +31,19 @@ spring:
   jmx:
     enabled: true
   redis:
-    database: 0
-    host: 14.103.140.112
-    port: 59000
-    password: e65K4t8w2
+    database: ${REDIS_DATABASE:0}
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
   cloud:
     nacos:
       discovery:
-        server-addr: 14.103.140.112:18375
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
   mail:
-    host: smtp.qq.com
-    port: 587
-    username: 1187602886@qq.com
-    password: gokknyjhfebhhggb
+    host: ${MAIL_HOST:smtp.qq.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
     protocol: smtp
     default-encoding: UTF-8
     properties:
@@ -73,7 +73,7 @@ redisson:
 
   singleServerConfig:
     # Redis服务器地址，确保协议前缀正确（redis:// 或 rediss://）
-    address: "redis://14.103.140.112:59000"
+    address: "${REDISSON_ADDRESS:redis://localhost:6379}"
 
     # 连接池的最大连接数，影响并发处理能力
     connectionPoolSize: 500  # 根据系统并发需求和Redis服务器承载能力设置
@@ -95,8 +95,8 @@ redisson:
 
     # 重试间隔，重试之间的等待时间
     retryInterval: 1500  # 毫秒，建议设置为1500（1.5秒）
-    password: "e65K4t8w2"
-    database: 0
+    password: "${REDIS_PASSWORD:}"
+    database: ${REDIS_DATABASE:0}
 
 #  暴露健康检查和性能监控端点（health、metrics）
 management:
@@ -110,10 +110,9 @@ mybatis-plus:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
 minio:
-  url: http://14.103.140.112:9000
-  access-key: minioadmin
-  secret-key: minioadmin
-
+  url: ${MINIO_URL:http://localhost:9000}
+  access-key: ${MINIO_ACCESS_KEY:}
+  secret-key: ${MINIO_SECRET_KEY:}
 
 
 

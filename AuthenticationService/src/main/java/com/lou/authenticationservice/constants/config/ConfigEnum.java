@@ -12,7 +12,7 @@ import lombok.Getter;
 @Getter
 public enum ConfigEnum {
 
-    TOKEN_SECRET_KEY("tokenSecretKey","lou");
+    TOKEN_SECRET_KEY("tokenSecretKey", config("jwt.secret-key", "JWT_SECRET_KEY", ""));
 
     private final String value;
     private final String text;
@@ -29,5 +29,14 @@ public enum ConfigEnum {
 
     public String getValue() {
         return value;
+    }
+
+    private static String config(String propertyName, String envName, String defaultValue) {
+        String propertyValue = System.getProperty(propertyName);
+        if (propertyValue != null && !propertyValue.trim().isEmpty()) {
+            return propertyValue;
+        }
+        String envValue = System.getenv(envName);
+        return envValue == null || envValue.trim().isEmpty() ? defaultValue : envValue;
     }
 }

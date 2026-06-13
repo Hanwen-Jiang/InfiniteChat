@@ -16,7 +16,7 @@ public enum ConfigEnum {
 
     MESSAGE_TYPE("MESSAGE_TYPE", "5"),
 
-    GROUP_AVATAR("GROUP_AVATAR", "http://14.103.140.112:9090/infinite-chat/WechatIMG1.jpeg");
+    GROUP_AVATAR("GROUP_AVATAR", config("chat.group-avatar-url", "CHAT_GROUP_AVATAR_URL", "http://localhost:9090/infinite-chat/WechatIMG1.jpeg"));
 
 
     private final String text;
@@ -50,5 +50,14 @@ public enum ConfigEnum {
 
     public String getValue() {
         return value;
+    }
+
+    private static String config(String propertyName, String envName, String defaultValue) {
+        String propertyValue = System.getProperty(propertyName);
+        if (propertyValue != null && !propertyValue.trim().isEmpty()) {
+            return propertyValue;
+        }
+        String envValue = System.getenv(envName);
+        return envValue == null || envValue.trim().isEmpty() ? defaultValue : envValue;
     }
 }

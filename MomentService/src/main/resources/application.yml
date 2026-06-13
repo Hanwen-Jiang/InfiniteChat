@@ -3,9 +3,9 @@ spring:
     name: MomentService
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://14.103.140.112:49152/InfiniteChat?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC
-    username: root
-    password: gK3T9n%q2M@j7Z4
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/InfiniteChat?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:}
     hikari:
       # 设置最大连接池大小
       maximum-pool-size: 30
@@ -28,18 +28,18 @@ spring:
   jmx:
     enabled: true
   redis:
-    database: 0
-    host: 14.103.140.112
-    port: 59000
-    password: e65K4t8w2
+    database: ${REDIS_DATABASE:0}
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
   cloud:
     nacos:
       discovery:
-        server-addr: 14.103.140.112:18375
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
 server:
   tomcat:
     connection-timeout: 60000
-  port: 8086
+  port: ${MOMENT_SERVICE_PORT:8086}
 
 logging:
   level:
